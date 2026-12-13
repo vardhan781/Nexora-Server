@@ -22,38 +22,69 @@ export const processEmployeeAttendance = async (employee, date) => {
   });
 
   if (existingAttendance) {
+    console.log("\n========== EXISTING ATTENDANCE ==========");
+    console.log("Employee:", employee.employeeCode);
+    console.log("Employee ID:", employee._id);
+    console.log("Attendance ID:", existingAttendance._id);
+    console.log("Attendance Date:", existingAttendance.attendanceDate);
+    console.log("Check-in:", existingAttendance.checkInTime);
+    console.log("Check-out:", existingAttendance.checkOutTime);
+    console.log("Late Minutes:", existingAttendance.lateMinutes);
+
     if (existingAttendance.checkInTime && !existingAttendance.checkOutTime) {
-      const checkOutTime = new Date(existingAttendance.checkInTime);
+      console.log("MISSING CHECKOUT DETECTED");
 
-      checkOutTime.setHours(
-        checkOutTime.getHours() + employee.shift.totalHours,
-      );
-
-      existingAttendance.checkOutTime = checkOutTime;
-
-      existingAttendance.totalHours = employee.shift.totalHours;
-
-      existingAttendance.overtimeHours = 0;
-
-      const [presentStatus, halfDayStatus] = await Promise.all([
-        AttendanceStatus.findOne({
-          code: "PRESENT",
-          isActive: true,
-        }),
-        AttendanceStatus.findOne({
-          code: "HALF_DAY",
-          isActive: true,
-        }),
-      ]);
-
-      if (existingAttendance.lateMinutes >= 120) {
-        existingAttendance.attendanceStatus = halfDayStatus._id;
-      } else {
-        existingAttendance.attendanceStatus = presentStatus._id;
+      if (!employee.shift) {
+        console.log("ERROR: Employee shift not found.");
+        return null;
       }
 
+      const isHalfDay = existingAttendance.lateMinutes >= 120;
+
+      const durationHours = isHalfDay
+        ? employee.shift.halfDayHours
+        : employee.shift.totalHours;
+
+      const checkOutTime = new Date(
+        new Date(existingAttendance.checkInTime).getTime() +
+          durationHours * 60 * 60 * 1000,
+      );
+
+      console.log("Shift:", employee.shift.name);
+      console.log("Half Day:", isHalfDay);
+      console.log("Duration Hours:", durationHours);
+      console.log("Calculated Checkout:", checkOutTime.toISOString());
+
+      const [presentStatus, halfDayStatus] = await Promise.all([
+        AttendanceStatus.findOne({ code: "PRESENT", isActive: true }),
+        AttendanceStatus.findOne({ code: "HALF_DAY", isActive: true }),
+      ]);
+
+      if (!presentStatus || !halfDayStatus) {
+        console.log("ERROR: Attendance status configuration missing.");
+        return null;
+      }
+
+      existingAttendance.checkOutTime = checkOutTime;
+      existingAttendance.totalHours = durationHours;
+      existingAttendance.overtimeHours = 0;
+      existingAttendance.attendanceStatus = isHalfDay
+        ? halfDayStatus._id
+        : presentStatus._id;
+
       await existingAttendance.save();
+
+      console.log("AUTO CHECKOUT SAVED SUCCESSFULLY");
+      console.log("Final Checkout:", existingAttendance.checkOutTime);
+      console.log("Final Total Hours:", existingAttendance.totalHours);
+      console.log("Final Status:", isHalfDay ? "HALF_DAY" : "PRESENT");
+      console.log("=========================================\n");
+
+      return isHalfDay ? "halfDay" : "present";
     }
+
+    console.log("No pending checkout. Skipping this employee.");
+    console.log("=========================================\n");
 
     return null;
   }

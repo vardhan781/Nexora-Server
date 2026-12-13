@@ -530,6 +530,7 @@ export const runAttendanceSchedulerService = async (date = new Date()) => {
   const summary = {
     processed: 0,
     skipped: 0,
+    failed: 0,
     present: 0,
     halfDay: 0,
     absent: 0,
@@ -539,15 +540,35 @@ export const runAttendanceSchedulerService = async (date = new Date()) => {
   };
 
   for (const employee of employees) {
-    const result = await processEmployeeAttendance(employee, date);
+    console.log("\n----------------------------------");
+    console.log("PROCESSING EMPLOYEE:", employee.employeeCode);
+    console.log("Employee ID:", employee._id);
+    console.log("Shift:", employee.shift?.name || "No shift assigned");
 
     summary.processed++;
 
-    if (result) {
-      summary[result]++;
-    } else {
-      summary.skipped++;
+    try {
+      const result = await processEmployeeAttendance(employee, date);
+
+      if (result) {
+        summary[result]++;
+      } else {
+        summary.skipped++;
+      }
+
+      console.log("Employee result:", result || "SKIPPED");
+    } catch (error) {
+      summary.failed++;
+
+      console.error(
+        "EMPLOYEE ATTENDANCE PROCESSING FAILED:",
+        employee.employeeCode,
+      );
+      console.error("Error:", error);
+      console.error("Stack:", error.stack);
     }
+
+    console.log("----------------------------------\n");
   }
 
   return summary;
