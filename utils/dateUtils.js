@@ -127,4 +127,26 @@ export const toAppTime = (date) =>
 export const format = (date, format = "dd/MM/yyyy HH:mm:ss") =>
   toAppTime(date).toFormat(format);
 
+export const getPendingAttendanceDates = (lastProcessedDate) => {
+  const yesterday = now().minus({ days: 1 }).startOf("day");
+
+  const start = DateTime.fromJSDate(lastProcessedDate, {
+    zone: APP_TIMEZONE,
+  })
+    .startOf("day")
+    .plus({ days: 1 });
+
+  const dates = [];
+
+  for (
+    let current = start;
+    current <= yesterday;
+    current = current.plus({ days: 1 })
+  ) {
+    dates.push(current.toJSDate());
+  }
+
+  return dates;
+};
+
 export { APP_TIMEZONE };

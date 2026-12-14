@@ -36,8 +36,6 @@ import clientRouter from "./routes/clientRoutes.js";
 import profileRouter from "./routes/profileRoute.js";
 
 dotenv.config();
-connectDB();
-startAttendanceScheduler();
 
 const app = express();
 
@@ -83,6 +81,21 @@ app.use("/api/profile", profileRouter);
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+const startServer = async () => {
+  try {
+    await connectDB();
+
+    console.log("Starting attendance scheduler...");
+
+    await startAttendanceScheduler();
+
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("Server initialization failed:", error);
+    process.exit(1);
+  }
+};
+
+startServer();
