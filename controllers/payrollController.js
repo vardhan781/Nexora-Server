@@ -3,6 +3,7 @@ import {
   generateAllPayrollService,
   getPayrollService,
   getPayrollByIdService,
+  previewPayrollService,
 } from "../services/payrollService.js";
 
 export const generatePayroll = async (req, res) => {
@@ -18,6 +19,27 @@ export const generatePayroll = async (req, res) => {
       success: true,
       data: payroll,
       message: "Payroll generated successfully.",
+    });
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export const previewPayroll = async (req, res) => {
+  try {
+    const payrollSummary = await previewPayrollService(
+      req.body.employee,
+      req.body.payrollMonth,
+      req.body.payrollYear,
+    );
+
+    res.status(200).json({
+      success: true,
+      data: payrollSummary,
+      message: "Payroll preview generated successfully.",
     });
   } catch (error) {
     res.status(400).json({

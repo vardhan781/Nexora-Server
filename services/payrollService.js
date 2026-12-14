@@ -53,7 +53,6 @@ const calculateAttendanceSummary = async (
       leaveDays += 1;
     } else if (statusId === statusMap.HALF_DAY) {
       presentDays += 0.5;
-      leaveDays += 0.5;
     }
   });
 
@@ -100,11 +99,7 @@ const calculateAttendanceSummary = async (
   };
 };
 
-const calculateSalaryStructure = async (
-  employeeSalary,
-  payableDays,
-  workingDays,
-) => {
+const calculateSalaryStructure = (employeeSalary, payableDays, workingDays) => {
   const proratedGrossSalary =
     workingDays > 0
       ? (employeeSalary.grossSalary / workingDays) * payableDays
@@ -116,12 +111,9 @@ const calculateSalaryStructure = async (
   const salaryStructure = [];
 
   for (const structure of employeeSalary.salaryStructure) {
-    const component = await SalaryComponent.findOne({
-      _id: structure.salaryComponent,
-      isActive: true,
-    });
+    const component = structure.salaryComponent;
 
-    if (!component) {
+    if (!component || !component.isActive) {
       continue;
     }
 
@@ -160,23 +152,11 @@ const calculateSalaryStructure = async (
   };
 };
 
-export const generatePayrollService = async (
+const calculatePayrollSummary = async (
   employeeId,
   payrollMonth,
   payrollYear,
-  userId,
 ) => {
-  const existingPayroll = await Payroll.findOne({
-    employee: employeeId,
-    payrollMonth,
-    payrollYear,
-    isActive: true,
-  });
-
-  if (existingPayroll) {
-    throw new Error("Payroll has already been generated for this month.");
-  }
-
   const employee = await Employee.findOne({
     _id: employeeId,
     isActive: true,
@@ -210,30 +190,64 @@ export const generatePayrollService = async (
     payrollYear,
   );
 
-  const salarySummary = await calculateSalaryStructure(
+  const salarySummary = calculateSalaryStructure(
     employeeSalary,
     attendanceSummary.payableDays,
     attendanceSummary.workingDays,
   );
 
-  const payroll = await Payroll.create({
-    employee: employee._id,
+  return {
+    employee,
 
     payrollMonth,
     payrollYear,
 
-    workingDays: attendanceSummary.workingDays,
-    payableDays: attendanceSummary.payableDays,
-    presentDays: attendanceSummary.presentDays,
-    leaveDays: attendanceSummary.leaveDays,
-    absentDays: attendanceSummary.absentDays,
+    ...attendanceSummary,
+    ...salarySummary,
+  };
+};
 
-    grossSalary: salarySummary.grossSalary,
-    totalEarnings: salarySummary.totalEarnings,
-    totalDeductions: salarySummary.totalDeductions,
-    netSalary: salarySummary.netSalary,
+export const generatePayrollService = async (
+  employeeId,
+  payrollMonth,
+  payrollYear,
+  userId,
+) => {
+  const existingPayroll = await Payroll.findOne({
+    employee: employeeId,
+    payrollMonth,
+    payrollYear,
+    isActive: true,
+  });
 
-    salaryStructure: salarySummary.salaryStructure,
+  if (existingPayroll) {
+    throw new Error("Payroll has already been generated for this month.");
+  }
+
+  const payrollSummary = await calculatePayrollSummary(
+    employeeId,
+    payrollMonth,
+    payrollYear,
+  );
+
+  const payroll = await Payroll.create({
+    employee: payrollSummary.employee._id,
+
+    payrollMonth,
+    payrollYear,
+
+    workingDays: payrollSummary.workingDays,
+    payableDays: payrollSummary.payableDays,
+    presentDays: payrollSummary.presentDays,
+    leaveDays: payrollSummary.leaveDays,
+    absentDays: payrollSummary.absentDays,
+
+    grossSalary: payrollSummary.grossSalary,
+    totalEarnings: payrollSummary.totalEarnings,
+    totalDeductions: payrollSummary.totalDeductions,
+    netSalary: payrollSummary.netSalary,
+
+    salaryStructure: payrollSummary.salaryStructure,
 
     createdBy: userId,
     updatedBy: userId,
@@ -242,6 +256,25 @@ export const generatePayrollService = async (
   return await Payroll.findById(payroll._id)
     .populate("employee")
     .populate("salaryStructure.salaryComponent");
+};
+
+export const previewPayrollService = async (
+  employeeId,
+  payrollMonth,
+  payrollYear,
+) => {
+  const existingPayroll = await Payroll.findOne({
+    employee: employeeId,
+    payrollMonth,
+    payrollYear,
+    isActive: true,
+  });
+
+  if (existingPayroll) {
+    throw new Error("Payroll has already been generated for this month.");
+  }
+
+  return await calculatePayrollSummary(employeeId, payrollMonth, payrollYear);
 };
 
 export const getPayrollService = async (filters) => {

@@ -6,11 +6,18 @@ import {
   generateAllPayroll,
   getPayroll,
   getPayrollById,
+  previewPayroll,
 } from "../controllers/payrollController.js";
 
 const payrollRouter = express.Router();
 payrollRouter.get("/", authMiddleware, getPayroll);
 payrollRouter.get("/:id", authMiddleware, getPayrollById);
+payrollRouter.post(
+  "/preview",
+  authMiddleware,
+  permissionMiddleware("PAYROLL_SERVICE", "canCreate"),
+  previewPayroll,
+);
 payrollRouter.post(
   "/generate",
   authMiddleware,
