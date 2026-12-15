@@ -37,7 +37,13 @@ export const loginService = async (email, password) => {
 };
 
 export const getCurrentUserService = async (userId) => {
-  const user = await User.findById(userId).populate("role").select("-password");
+  const user = await User.findById(userId)
+    .populate("role")
+    .populate({
+      path: "employee",
+      select: "profileImage",
+    })
+    .select("-password");
 
   if (!user) {
     throw new Error("User not found");
