@@ -5,6 +5,8 @@ import {
   updateTimesheetEntryService,
   deleteTimesheetEntryService,
   submitTimesheetService,
+  getTeamTimesheetsService,
+  getTeamMemberTimesheetService,
 } from "../services/timesheetService.js";
 
 export const getMyTimesheet = async (req, res) => {
@@ -137,6 +139,53 @@ export const submitMyTimesheet = async (req, res) => {
       });
     }
 
+    res.status(400).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export const getTeamTimesheets = async (req, res) => {
+  try {
+    const { month, year } = req.query;
+
+    const result = await getTeamTimesheetsService(
+      req.user._id,
+      month ? Number(month) : undefined,
+      year ? Number(year) : undefined,
+    );
+
+    res.status(200).json({
+      success: true,
+      data: result,
+      message: "Team timesheets fetched successfully",
+    });
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export const getTeamMemberTimesheet = async (req, res) => {
+  try {
+    const { month, year } = req.query;
+
+    const result = await getTeamMemberTimesheetService(
+      req.user._id,
+      req.params.employeeId,
+      month ? Number(month) : undefined,
+      year ? Number(year) : undefined,
+    );
+
+    res.status(200).json({
+      success: true,
+      data: result,
+      message: "Employee timesheet fetched successfully",
+    });
+  } catch (error) {
     res.status(400).json({
       success: false,
       message: error.message,

@@ -7,6 +7,8 @@ import Employee from "../models/employeeModel.js";
 import Task from "../models/taskModel.js";
 import TaskStatus from "../models/taskStatusModel.js";
 import Attendance from "../models/attendanceModel.js";
+import Designation from "../models/designationModel.js";
+import Department from "../models/departmentModel.js";
 
 import {
   APP_TIMEZONE,
@@ -96,6 +98,43 @@ const getNormalizedDate = (date) => {
   }
 
   return parsedDate.startOf("day").toJSDate();
+};
+
+const ALLOWED_TIMESHEET_STATUSES = ["PRESENT", "HALF_DAY", "W_F_H", "LATE"];
+
+const validateAttendanceForEntry = async (employeeId, date) => {
+  const normalizedDate = getNormalizedDate(date);
+
+  const nextDate = DateTime.fromJSDate(normalizedDate, {
+    zone: APP_TIMEZONE,
+  })
+    .plus({ days: 1 })
+    .toJSDate();
+
+  const attendance = await Attendance.findOne({
+    employee: employeeId,
+    attendanceDate: {
+      $gte: normalizedDate,
+      $lt: nextDate,
+    },
+    isActive: true,
+  }).populate("attendanceStatus", "name code");
+
+  if (!attendance) {
+    throw new Error(
+      "Attendance record not found for this date. Timesheet entry is not allowed.",
+    );
+  }
+
+  const statusCode = attendance.attendanceStatus?.code;
+
+  if (!ALLOWED_TIMESHEET_STATUSES.includes(statusCode)) {
+    throw new Error(
+      `Timesheet entries are not allowed on ${attendance.attendanceStatus?.name || "this day"}.`,
+    );
+  }
+
+  return attendance;
 };
 
 const validateEntryDate = (date, month, year) => {
@@ -324,6 +363,8 @@ export const addTimesheetEntryService = async (userId, data) => {
 
   const date = validateEntryDate(data.date, month, year);
 
+  await validateAttendanceForEntry(employee._id, date);
+
   const task = await validateTask(data.task, employee._id);
 
   const durationMinutes = validateDuration(data.durationMinutes);
@@ -378,8 +419,15 @@ export const updateTimesheetEntryService = async (userId, entryId, data) => {
 
   ensureDraft(timesheet);
 
+  const updatedDate =
+    data.date !== undefined
+      ? validateEntryDate(data.date, timesheet.month, timesheet.year)
+      : entry.date;
+
+  await validateAttendanceForEntry(employee._id, updatedDate);
+
   if (data.date !== undefined) {
-    entry.date = validateEntryDate(data.date, timesheet.month, timesheet.year);
+    entry.date = updatedDate;
   }
 
   if (data.durationMinutes !== undefined) {
@@ -604,6 +652,193 @@ export const submitTimesheetService = async (
       totalMinutes,
       totalHours: Number((totalMinutes / 60).toFixed(2)),
       totalEntries: entries.length,
+    },
+  };
+};
+
+export const getTeamTimesheetsService = async (
+  userId,
+  requestedMonth,
+  requestedYear,
+) => {
+  const manager = await getEmployee(userId);
+
+  const currentDate = now();
+
+  const { month, year } = validateMonth(
+    requestedMonth || currentDate.month,
+    requestedYear || currentDate.year,
+  );
+
+  const employees = await Employee.find({
+    reportingManager: manager._id,
+    isActive: true,
+  })
+    .select(
+      "employeeCode firstName lastName email designation department profilePicture",
+    )
+    .populate("designation", "name")
+    .populate("department", "name")
+    .sort({ firstName: 1 });
+
+  if (!employees.length) {
+    return {
+      month,
+      year,
+      employees: [],
+      summary: {
+        totalEmployees: 0,
+        submitted: 0,
+        draft: 0,
+        notStarted: 0,
+      },
+    };
+  }
+
+  const employeeIds = employees.map((employee) => employee._id);
+
+  const timesheets = await Timesheet.find({
+    employee: { $in: employeeIds },
+    month,
+    year,
+  }).select("employee month year totalMinutes status submittedAt");
+
+  const timesheetMap = new Map(
+    timesheets.map((timesheet) => [timesheet.employee.toString(), timesheet]),
+  );
+
+  const team = employees.map((employee) => {
+    const timesheet = timesheetMap.get(employee._id.toString());
+
+    const totalMinutes = timesheet?.totalMinutes || 0;
+
+    return {
+      employee,
+      timesheet: timesheet || null,
+      status: timesheet?.status || "NOT_STARTED",
+      totalMinutes,
+      totalHours: Number((totalMinutes / 60).toFixed(2)),
+      submittedAt: timesheet?.submittedAt || null,
+    };
+  });
+
+  return {
+    month,
+    year,
+    employees: team,
+    summary: {
+      totalEmployees: team.length,
+      submitted: team.filter((item) => item.status === "SUBMITTED").length,
+      draft: team.filter((item) => item.status === "DRAFT").length,
+      notStarted: team.filter((item) => item.status === "NOT_STARTED").length,
+    },
+  };
+};
+
+export const getTeamMemberTimesheetService = async (
+  userId,
+  employeeId,
+  requestedMonth,
+  requestedYear,
+) => {
+  const manager = await getEmployee(userId);
+
+  if (!mongoose.isValidObjectId(employeeId)) {
+    throw new Error("Invalid employee.");
+  }
+
+  const currentDate = now();
+
+  const { month, year } = validateMonth(
+    requestedMonth || currentDate.month,
+    requestedYear || currentDate.year,
+  );
+
+  const employee = await Employee.findOne({
+    _id: employeeId,
+    reportingManager: manager._id,
+    isActive: true,
+  })
+    .select(
+      "employeeCode firstName lastName email designation department profilePicture joiningDate",
+    )
+    .populate("designation", "name")
+    .populate("department", "name");
+
+  if (!employee) {
+    throw new Error(
+      "Employee not found or you are not authorized to view this employee's timesheet.",
+    );
+  }
+
+  const timesheet = await Timesheet.findOne({
+    employee: employee._id,
+    month,
+    year,
+  });
+
+  if (!timesheet) {
+    return {
+      employee,
+      timesheet: null,
+      entries: [],
+      attendance: [],
+      summary: {
+        month,
+        year,
+        status: "NOT_STARTED",
+        totalMinutes: 0,
+        totalHours: 0,
+        totalEntries: 0,
+      },
+    };
+  }
+
+  const startDate = getMonthStart(month, year);
+  const endDate = getMonthEnd(month, year);
+
+  const [entries, attendance] = await Promise.all([
+    TimesheetEntry.find({
+      timesheet: timesheet._id,
+      employee: employee._id,
+    })
+      .populate({
+        path: "task",
+        select: "taskCode title description taskStatus isActive",
+        populate: {
+          path: "taskStatus",
+          select: "name code",
+        },
+      })
+      .sort({ date: 1, createdAt: 1 }),
+
+    Attendance.find({
+      employee: employee._id,
+      attendanceDate: {
+        $gte: startDate,
+        $lte: endDate,
+      },
+      isActive: true,
+    })
+      .populate("attendanceStatus", "name code")
+      .sort({ attendanceDate: 1 }),
+  ]);
+
+  const totalMinutes = timesheet.totalMinutes || 0;
+
+  return {
+    employee,
+    timesheet,
+    entries,
+    attendance,
+    summary: {
+      month,
+      year,
+      status: timesheet.status,
+      totalMinutes,
+      totalHours: Number((totalMinutes / 60).toFixed(2)),
+      totalEntries: entries.length,
+      submittedAt: timesheet.submittedAt || null,
     },
   };
 };

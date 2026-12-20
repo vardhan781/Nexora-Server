@@ -4,6 +4,7 @@ import EmployeeSalary from "../models/employeeSalaryModel.js";
 import Attendance from "../models/attendanceModel.js";
 import AttendanceStatus from "../models/attendanceStatusModel.js";
 import SalaryComponent from "../models/salaryComponentModel.js";
+import Timesheet from "../models/timesheetModel.js";
 import Holiday from "../models/holidayModel.js";
 import {
   getMonthEnd,
@@ -167,6 +168,18 @@ const calculatePayrollSummary = async (
   }
 
   const { endDate } = getMonthDateRange(payrollMonth, payrollYear);
+
+  const timesheet = await Timesheet.findOne({
+    employee: employee._id,
+    month: payrollMonth,
+    year: payrollYear,
+  });
+
+  if (!timesheet || timesheet.status !== "SUBMITTED") {
+    throw new Error(
+      "Payroll cannot be processed. Employee's monthly timesheet has not been submitted.",
+    );
+  }
 
   const employeeSalary = await EmployeeSalary.findOne({
     employee: employee._id,

@@ -9,6 +9,8 @@ import {
   updateTimesheetEntry,
   deleteTimesheetEntry,
   submitMyTimesheet,
+  getTeamTimesheets,
+  getTeamMemberTimesheet,
 } from "../controllers/timesheetController.js";
 
 const timesheetRouter = express.Router();
@@ -43,6 +45,19 @@ timesheetRouter.post(
   authMiddleware,
   permissionMiddleware("MY_TIMESHEET", "canEdit"),
   submitMyTimesheet,
+);
+timesheetRouter.get(
+  "/team",
+  authMiddleware,
+  permissionMiddleware("TEAM_TIMESHEETS", "canView"),
+  getTeamTimesheets,
+);
+
+timesheetRouter.get(
+  "/team/:employeeId",
+  authMiddleware,
+  permissionMiddleware("TEAM_TIMESHEETS", "canView"),
+  getTeamMemberTimesheet,
 );
 
 export default timesheetRouter;
