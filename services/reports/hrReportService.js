@@ -1,58 +1,5 @@
 import Employee from "../../models/employeeModel.js";
-
-export const getReportEmployeeScope = async (user) => {
-  const roleCode = user?.role?.roleCode;
-
-  if (!roleCode) {
-    throw new Error("User role not found");
-  }
-
-  if (["SUPER_ADMIN", "ADMIN"].includes(roleCode)) {
-    return {};
-  }
-
-  if (!user.employee) {
-    throw new Error("Employee profile not linked to this user");
-  }
-
-  const employeeId = user.employee;
-
-  const employeeIds = [employeeId];
-
-  const visitedIds = new Set([employeeId.toString()]);
-
-  let currentLevel = [employeeId];
-
-  while (currentLevel.length > 0) {
-    const children = await Employee.find({
-      reportingManager: {
-        $in: currentLevel,
-      },
-    })
-      .select("_id")
-      .lean();
-
-    const nextLevel = [];
-
-    for (const child of children) {
-      const childId = child._id.toString();
-
-      if (!visitedIds.has(childId)) {
-        visitedIds.add(childId);
-        employeeIds.push(child._id);
-        nextLevel.push(child._id);
-      }
-    }
-
-    currentLevel = nextLevel;
-  }
-
-  return {
-    _id: {
-      $in: employeeIds,
-    },
-  };
-};
+import { getReportEmployeeScope } from "../../utils/getReportEmployeeScope.js";
 
 const getScopedEmployees = async (user) => {
   const scope = await getReportEmployeeScope(user);

@@ -36,6 +36,7 @@ import clientRouter from "./routes/clientRoutes.js";
 import profileRouter from "./routes/profileRoute.js";
 import timesheetRouter from "./routes/timesheetRoutes.js";
 import hrReportRouter from "./routes/reports/hrReportRoutes.js";
+import attendanceReportRouter from "./routes/reports/attendanceReportRoutes.js";
 
 dotenv.config();
 
@@ -82,6 +83,7 @@ app.use("/api/client", clientRouter);
 app.use("/api/profile", profileRouter);
 app.use("/api/timesheet", timesheetRouter);
 app.use("/api/reports/hr", hrReportRouter);
+app.use("/api/reports/attendance", attendanceReportRouter);
 
 const PORT = process.env.PORT || 5000;
 
