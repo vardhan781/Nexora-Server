@@ -427,3 +427,63 @@ export const generateAllPayrollService = async (
     failedPayrolls,
   };
 };
+
+export const getMyPayslipsService = async (userId) => {
+  const employee = await Employee.findOne({
+    user: userId,
+    isActive: true,
+  });
+
+  if (!employee) {
+    throw new Error("Employee profile not found.");
+  }
+
+  return await Payroll.find({
+    employee: employee._id,
+    isActive: true,
+  })
+    .populate({
+      path: "employee",
+      populate: [{ path: "department" }, { path: "designation" }],
+    })
+    .populate("salaryStructure.salaryComponent")
+    .sort({
+      payrollYear: -1,
+      payrollMonth: -1,
+    });
+};
+
+export const getMyPayslipByIdService = async (userId, payrollId) => {
+  const employee = await Employee.findOne({
+    user: userId,
+    isActive: true,
+  });
+
+  if (!employee) {
+    throw new Error("Employee profile not found.");
+  }
+
+  const payroll = await Payroll.findOne({
+    _id: payrollId,
+    employee: employee._id,
+    isActive: true,
+  })
+    .populate({
+      path: "employee",
+      populate: [
+        { path: "department" },
+        { path: "designation" },
+        { path: "employeeType" },
+        { path: "employeeStatus" },
+        { path: "reportingManager" },
+        { path: "shift" },
+      ],
+    })
+    .populate("salaryStructure.salaryComponent");
+
+  if (!payroll) {
+    throw new Error("Payslip not found.");
+  }
+
+  return payroll;
+};

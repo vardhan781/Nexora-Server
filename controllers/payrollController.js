@@ -4,6 +4,8 @@ import {
   getPayrollService,
   getPayrollByIdService,
   previewPayrollService,
+  getMyPayslipByIdService,
+  getMyPayslipsService,
 } from "../services/payrollService.js";
 
 export const generatePayroll = async (req, res) => {
@@ -95,6 +97,40 @@ export const getPayrollById = async (req, res) => {
       success: true,
       data: payroll,
       message: "Payroll fetched successfully.",
+    });
+  } catch (error) {
+    res.status(404).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export const getMyPayslips = async (req, res) => {
+  try {
+    const payslips = await getMyPayslipsService(req.user._id);
+
+    res.status(200).json({
+      success: true,
+      data: payslips,
+      message: "Payslips fetched successfully.",
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export const getMyPayslipById = async (req, res) => {
+  try {
+    const payslip = await getMyPayslipByIdService(req.user._id, req.params.id);
+
+    res.status(200).json({
+      success: true,
+      data: payslip,
+      message: "Payslip fetched successfully.",
     });
   } catch (error) {
     res.status(404).json({
