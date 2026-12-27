@@ -41,6 +41,7 @@ import leaveReportRouter from "./routes/reports/leaveReportRoutes.js";
 import taskReportRouter from "./routes/reports/taskReportRoutes.js";
 import crmReportRouter from "./routes/reports/crmReportRoutes.js";
 import payrollReportRouter from "./routes/reports/payrollReportRoutes.js";
+import notificationRouter from "./routes/notificationRoutes.js";
 
 dotenv.config();
 
@@ -92,6 +93,7 @@ app.use("/api/reports/leave", leaveReportRouter);
 app.use("/api/reports/tasks", taskReportRouter);
 app.use("/api/reports/crm", crmReportRouter);
 app.use("/api/reports/payroll", payrollReportRouter);
+app.use("/api/notification", notificationRouter);
 
 const PORT = process.env.PORT || 5000;
 

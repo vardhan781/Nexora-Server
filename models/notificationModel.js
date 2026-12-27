@@ -8,10 +8,18 @@ const notificationSchema = new mongoose.Schema(
       required: true,
     },
 
-    notificationType: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "NotificationType",
+    type: {
+      type: String,
       required: true,
+      enum: [
+        "LEAVE_REQUESTED",
+        "LEAVE_APPROVED",
+        "LEAVE_REJECTED",
+        "PAYROLL_GENERATED",
+        "TASK_ASSIGNED",
+        "CLIENT_ASSIGNED",
+        "TIMESHEET_SUBMITTED",
+      ],
     },
 
     title: {

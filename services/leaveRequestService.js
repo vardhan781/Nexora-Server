@@ -3,13 +3,19 @@ import LeaveType from "../models/leaveTypeModel.js";
 import RequestStatus from "../models/requestStatusModel.js";
 import Employee from "../models/employeeModel.js";
 import Holiday from "../models/holidayModel.js";
-import Shift from "../models/shiftModel.js";
 
 import {
   startOfGivenDay,
   endOfGivenDay,
   getWeekdayCode,
 } from "../utils/dateUtils.js";
+
+import {
+  getEmployeeWithManagerAndShift,
+  getEmployeeFullName,
+} from "../utils/employeeUtils.js";
+
+import { sendNotification } from "./notificationService.js";
 
 const validateLeaveRange = async (employee, fromDate, toDate) => {
   let current = startOfGivenDay(new Date(fromDate));
@@ -46,10 +52,7 @@ const validateLeaveRange = async (employee, fromDate, toDate) => {
 };
 
 export const createLeaveRequestService = async (data, userId) => {
-  const employee = await Employee.findOne({
-    user: userId,
-    isActive: true,
-  }).populate("shift");
+  const employee = await getEmployeeWithManagerAndShift(userId);
 
   if (!employee) {
     throw new Error("Employee not found for this user.");
@@ -82,6 +85,17 @@ export const createLeaveRequestService = async (data, userId) => {
     createdBy: userId,
     updatedBy: userId,
   });
+
+  if (employee.reportingManager) {
+    await sendNotification({
+      employee: employee.reportingManager._id,
+      type: "LEAVE_REQUESTED",
+      title: "New Leave Request",
+      message: `${getEmployeeFullName(employee)} has submitted a leave request.`,
+      referenceId: leaveRequest._id,
+      createdBy: userId,
+    });
+  }
 
   return leaveRequest;
 };
