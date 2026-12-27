@@ -4,11 +4,29 @@ import RequestStatus from "../models/requestStatusModel.js";
 import Employee from "../models/employeeModel.js";
 import Holiday from "../models/holidayModel.js";
 import Shift from "../models/shiftModel.js";
+
+import { sendEmail } from "./emailService.js";
+
 import {
   startOfGivenDay,
   endOfGivenDay,
   getWeekdayCode,
 } from "../utils/dateUtils.js";
+
+const getFullName = (employee) => {
+  return [employee?.firstName, employee?.middleName, employee?.lastName]
+    .filter(Boolean)
+    .join(" ");
+};
+
+const formatLeaveDate = (date) => {
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(date));
+};
 
 const validateLeaveRange = async (employee, fromDate, toDate) => {
   let current = startOfGivenDay(new Date(fromDate));
@@ -44,11 +62,54 @@ const validateLeaveRange = async (employee, fromDate, toDate) => {
   }
 };
 
+const sendLeaveRequestEmail = async ({ employee, leaveType, leaveRequest }) => {
+  try {
+    const manager = employee.reportingManager;
+
+    if (!manager?.officialEmail) {
+      console.warn(
+        `Leave request email skipped: reporting manager email not available for ${employee.employeeCode}.`,
+      );
+      return;
+    }
+
+    const emailResult = await sendEmail({
+      to: manager.officialEmail,
+      subject: `New Leave Request - ${employee.employeeCode}`,
+      template: "leave/leaveRequested",
+      data: {
+        managerName: getFullName(manager),
+        employeeName: getFullName(employee),
+        employeeCode: employee.employeeCode,
+        leaveType: leaveType.name,
+        fromDate: formatLeaveDate(leaveRequest.fromDate),
+        toDate: formatLeaveDate(leaveRequest.toDate),
+        totalDays: leaveRequest.totalDays,
+        reason: leaveRequest.reason || "No reason provided.",
+      },
+    });
+
+    if (!emailResult.success) {
+      console.error(
+        "Leave request email could not be sent:",
+        emailResult.message,
+      );
+    }
+  } catch (error) {
+    console.error("Leave request email error:", error);
+  }
+};
+
 export const createLeaveRequestService = async (data, userId) => {
   const employee = await Employee.findOne({
     user: userId,
     isActive: true,
-  }).populate("shift");
+  })
+    .populate("shift")
+    .populate({
+      path: "reportingManager",
+      select: "firstName middleName lastName officialEmail",
+    });
 
   if (!employee) {
     throw new Error("Employee not found for this user.");
@@ -74,13 +135,21 @@ export const createLeaveRequestService = async (data, userId) => {
     throw new Error("Request status not found.");
   }
 
-  return await LeaveRequest.create({
+  const leaveRequest = await LeaveRequest.create({
     ...data,
     employee: employee._id,
     requestStatus: pendingStatus._id,
     createdBy: userId,
     updatedBy: userId,
   });
+
+  await sendLeaveRequestEmail({
+    employee,
+    leaveType,
+    leaveRequest,
+  });
+
+  return leaveRequest;
 };
 
 export const getMyLeaveRequestsService = async (userId) => {

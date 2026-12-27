@@ -1,8 +1,93 @@
 import mongoose from "mongoose";
+
 import LeaveRequest from "../models/leaveRequestModel.js";
 import LeaveBalance from "../models/leaveBalanceModel.js";
 import RequestStatus from "../models/requestStatusModel.js";
 import Employee from "../models/employeeModel.js";
+
+import { sendEmail } from "./emailService.js";
+
+const getFullName = (employee) => {
+  return [employee?.firstName, employee?.middleName, employee?.lastName]
+    .filter(Boolean)
+    .join(" ");
+};
+
+const formatLeaveDate = (date) => {
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(date));
+};
+
+const sendLeaveDecisionEmail = async (leaveRequestId, template, subject) => {
+  try {
+    const request = await LeaveRequest.findOne({
+      _id: leaveRequestId,
+      isActive: true,
+    })
+      .populate({
+        path: "employee",
+        select: "firstName middleName lastName employeeCode officialEmail",
+      })
+      .populate({
+        path: "leaveType",
+        select: "name",
+      })
+      .populate({
+        path: "approvedBy",
+        select: "firstName middleName lastName",
+      })
+      .populate("requestStatus");
+
+    if (!request) {
+      console.warn(
+        `Leave decision email skipped: request ${leaveRequestId} not found.`,
+      );
+      return null;
+    }
+
+    const employee = request.employee;
+
+    if (!employee?.officialEmail) {
+      console.warn(
+        `Leave decision email skipped: official email not available for ${employee?.employeeCode || leaveRequestId}.`,
+      );
+      return request;
+    }
+
+    const emailResult = await sendEmail({
+      to: employee.officialEmail,
+      subject,
+      template,
+      data: {
+        employeeName: getFullName(employee),
+        employeeCode: employee.employeeCode,
+        leaveType: request.leaveType?.name || "Leave",
+        fromDate: formatLeaveDate(request.fromDate),
+        toDate: formatLeaveDate(request.toDate),
+        totalDays: request.totalDays,
+        approvedBy: getFullName(request.approvedBy),
+        approvedAt: formatLeaveDate(request.approvedAt),
+        approvalRemarks: request.approvalRemarks || "",
+      },
+    });
+
+    if (!emailResult.success) {
+      console.error(
+        "Leave decision email could not be sent:",
+        emailResult.message,
+      );
+    }
+
+    return request;
+  } catch (error) {
+    console.error("Leave decision email error:", error);
+    return null;
+  }
+};
 
 export const getPendingLeaveRequestsService = async (userId) => {
   const manager = await Employee.findOne({
@@ -47,9 +132,12 @@ export const approveLeaveRequestService = async (
   userId,
 ) => {
   const session = await mongoose.startSession();
-  session.startTransaction();
+
+  let request;
 
   try {
+    session.startTransaction();
+
     const manager = await Employee.findOne({
       user: userId,
       isActive: true,
@@ -59,19 +147,19 @@ export const approveLeaveRequestService = async (
       throw new Error("Employee not found.");
     }
 
-    const request = await LeaveRequest.findOne({
+    const foundRequest = await LeaveRequest.findOne({
       _id: leaveRequestId,
       isActive: true,
     })
       .populate("requestStatus")
       .session(session);
 
-    if (!request) {
+    if (!foundRequest) {
       throw new Error("Leave request not found.");
     }
 
     const employee = await Employee.findOne({
-      _id: request.employee,
+      _id: foundRequest.employee,
       reportingManager: manager._id,
       isActive: true,
     }).session(session);
@@ -80,7 +168,7 @@ export const approveLeaveRequestService = async (
       throw new Error("You are not allowed to approve this leave request.");
     }
 
-    if (request.requestStatus.code !== "PENDING") {
+    if (foundRequest.requestStatus.code !== "PENDING") {
       throw new Error("Only pending requests can be approved.");
     }
 
@@ -93,11 +181,11 @@ export const approveLeaveRequestService = async (
       throw new Error("Approved status not found.");
     }
 
-    const year = new Date(request.fromDate).getFullYear();
+    const year = new Date(foundRequest.fromDate).getFullYear();
 
     const leaveBalance = await LeaveBalance.findOne({
-      employee: request.employee,
-      leaveType: request.leaveType,
+      employee: foundRequest.employee,
+      leaveType: foundRequest.leaveType,
       year,
       isActive: true,
     }).session(session);
@@ -108,32 +196,43 @@ export const approveLeaveRequestService = async (
 
     const availableDays = leaveBalance.allocatedDays - leaveBalance.usedDays;
 
-    if (availableDays < request.totalDays) {
+    if (availableDays < foundRequest.totalDays) {
       throw new Error("Insufficient leave balance.");
     }
 
-    leaveBalance.usedDays += request.totalDays;
+    leaveBalance.usedDays += foundRequest.totalDays;
     leaveBalance.updatedBy = userId;
 
     await leaveBalance.save({ session });
 
-    request.requestStatus = approvedStatus._id;
-    request.approvedBy = manager._id;
-    request.approvedAt = new Date();
-    request.approvalRemarks = remarks || "";
-    request.updatedBy = userId;
+    foundRequest.requestStatus = approvedStatus._id;
+    foundRequest.approvedBy = manager._id;
+    foundRequest.approvedAt = new Date();
+    foundRequest.approvalRemarks = remarks || "";
+    foundRequest.updatedBy = userId;
 
-    await request.save({ session });
+    await foundRequest.save({ session });
 
     await session.commitTransaction();
-    session.endSession();
 
-    return request;
+    request = foundRequest;
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
+    if (session.inTransaction()) {
+      await session.abortTransaction();
+    }
+
     throw error;
+  } finally {
+    await session.endSession();
   }
+
+  const updatedRequest = await sendLeaveDecisionEmail(
+    leaveRequestId,
+    "leave/leaveApproved",
+    "Your Leave Request Has Been Approved",
+  );
+
+  return updatedRequest || request;
 };
 
 export const rejectLeaveRequestService = async (
@@ -190,5 +289,11 @@ export const rejectLeaveRequestService = async (
 
   await request.save();
 
-  return request;
+  const updatedRequest = await sendLeaveDecisionEmail(
+    leaveRequestId,
+    "leave/leaveRejected",
+    "Update on Your Leave Request",
+  );
+
+  return updatedRequest || request;
 };

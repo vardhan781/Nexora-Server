@@ -1,0 +1,245 @@
+<p style="margin: 0 0 8px; color: #70243d; font-size: 12px; font-weight: 500">
+  Leave Management
+</p>
+
+<h1
+  style="
+    margin: 0 0 18px;
+    color: #45383c;
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 700;
+  "
+>
+  Leave Request Approved
+</h1>
+
+<p style="margin: 0 0 24px; color: #766a6f; font-size: 14px; line-height: 23px">
+  Hello {{employeeName}},
+  <br /><br />
+  Good news! Your leave request has been
+  <strong style="color: #238653">approved</strong>. Please find your leave
+  details below.
+</p>
+
+<!-- Approval Status -->
+<table
+  role="presentation"
+  width="100%"
+  cellspacing="0"
+  cellpadding="0"
+  border="0"
+>
+  <tr>
+    <td
+      style="
+        padding: 15px 16px;
+        background-color: #eff8f2;
+        border: 1px solid #cde8d5;
+        border-radius: 6px;
+      "
+    >
+      <p style="margin: 0; color: #238653; font-size: 13px; font-weight: 700">
+        ✓ Leave Approved
+      </p>
+      <p style="margin: 5px 0 0; color: #62816c; font-size: 12px">
+        Your leave request has been successfully approved.
+      </p>
+    </td>
+  </tr>
+</table>
+
+<!-- Leave Details -->
+<table
+  role="presentation"
+  width="100%"
+  cellspacing="0"
+  cellpadding="0"
+  border="0"
+  style="margin-top: 24px; border: 1px solid #e3d9dc; border-radius: 8px"
+>
+  <tr>
+    <td
+      colspan="2"
+      style="
+        padding: 15px 18px;
+        background-color: #faf6f7;
+        border-bottom: 1px solid #e3d9dc;
+      "
+    >
+      <p style="margin: 0; color: #70243d; font-size: 13px; font-weight: 700">
+        Leave Details
+      </p>
+    </td>
+  </tr>
+
+  <tr>
+    <td style="padding: 13px 18px; color: #887d81; font-size: 12px">
+      Leave Type
+    </td>
+    <td
+      align="right"
+      style="
+        padding: 13px 18px;
+        color: #45383c;
+        font-size: 13px;
+        font-weight: 600;
+      "
+    >
+      {{leaveType}}
+    </td>
+  </tr>
+
+  <tr>
+    <td
+      style="
+        padding: 13px 18px;
+        color: #887d81;
+        font-size: 12px;
+        border-top: 1px solid #f0e9eb;
+      "
+    >
+      From Date
+    </td>
+    <td
+      align="right"
+      style="
+        padding: 13px 18px;
+        color: #45383c;
+        font-size: 13px;
+        font-weight: 600;
+        border-top: 1px solid #f0e9eb;
+      "
+    >
+      {{fromDate}}
+    </td>
+  </tr>
+
+  <tr>
+    <td
+      style="
+        padding: 13px 18px;
+        color: #887d81;
+        font-size: 12px;
+        border-top: 1px solid #f0e9eb;
+      "
+    >
+      To Date
+    </td>
+    <td
+      align="right"
+      style="
+        padding: 13px 18px;
+        color: #45383c;
+        font-size: 13px;
+        font-weight: 600;
+        border-top: 1px solid #f0e9eb;
+      "
+    >
+      {{toDate}}
+    </td>
+  </tr>
+
+  <tr>
+    <td
+      style="
+        padding: 13px 18px;
+        color: #887d81;
+        font-size: 12px;
+        border-top: 1px solid #f0e9eb;
+      "
+    >
+      Total Days
+    </td>
+    <td
+      align="right"
+      style="
+        padding: 13px 18px;
+        color: #238653;
+        font-size: 13px;
+        font-weight: 700;
+        border-top: 1px solid #f0e9eb;
+      "
+    >
+      {{totalDays}} Days
+    </td>
+  </tr>
+
+  <tr>
+    <td
+      style="
+        padding: 13px 18px;
+        color: #887d81;
+        font-size: 12px;
+        border-top: 1px solid #f0e9eb;
+      "
+    >
+      Approved By
+    </td>
+    <td
+      align="right"
+      style="
+        padding: 13px 18px;
+        color: #45383c;
+        font-size: 13px;
+        font-weight: 600;
+        border-top: 1px solid #f0e9eb;
+      "
+    >
+      {{approvedBy}}
+    </td>
+  </tr>
+
+  <tr>
+    <td
+      style="
+        padding: 13px 18px;
+        color: #887d81;
+        font-size: 12px;
+        border-top: 1px solid #f0e9eb;
+      "
+    >
+      Approval Date
+    </td>
+    <td
+      align="right"
+      style="
+        padding: 13px 18px;
+        color: #45383c;
+        font-size: 13px;
+        font-weight: 600;
+        border-top: 1px solid #f0e9eb;
+      "
+    >
+      {{approvedAt}}
+    </td>
+  </tr>
+</table>
+
+{{#if approvalRemarks}}
+<p
+  style="margin: 24px 0 8px; color: #45383c; font-size: 13px; font-weight: 700"
+>
+  Manager's Remarks
+</p>
+
+<div
+  style="
+    padding: 15px;
+    background-color: #faf6f7;
+    border-left: 3px solid #238653;
+    border-radius: 4px;
+  "
+>
+  <p style="margin: 0; color: #766a6f; font-size: 13px; line-height: 21px">
+    {{approvalRemarks}}
+  </p>
+</div>
+{{/if}}
+
+<p style="margin: 26px 0 0; color: #766a6f; font-size: 13px; line-height: 21px">
+  We wish you a pleasant time off!
+  <br /><br />
+  Regards,<br />
+  <strong style="color: #70243d">Nexora HR Team</strong>
+</p>
