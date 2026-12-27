@@ -5,90 +5,6 @@ import LeaveBalance from "../models/leaveBalanceModel.js";
 import RequestStatus from "../models/requestStatusModel.js";
 import Employee from "../models/employeeModel.js";
 
-import { sendEmail } from "./emailService.js";
-
-const getFullName = (employee) => {
-  return [employee?.firstName, employee?.middleName, employee?.lastName]
-    .filter(Boolean)
-    .join(" ");
-};
-
-const formatLeaveDate = (date) => {
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(date));
-};
-
-const sendLeaveDecisionEmail = async (leaveRequestId, template, subject) => {
-  try {
-    const request = await LeaveRequest.findOne({
-      _id: leaveRequestId,
-      isActive: true,
-    })
-      .populate({
-        path: "employee",
-        select: "firstName middleName lastName employeeCode officialEmail",
-      })
-      .populate({
-        path: "leaveType",
-        select: "name",
-      })
-      .populate({
-        path: "approvedBy",
-        select: "firstName middleName lastName",
-      })
-      .populate("requestStatus");
-
-    if (!request) {
-      console.warn(
-        `Leave decision email skipped: request ${leaveRequestId} not found.`,
-      );
-      return null;
-    }
-
-    const employee = request.employee;
-
-    if (!employee?.officialEmail) {
-      console.warn(
-        `Leave decision email skipped: official email not available for ${employee?.employeeCode || leaveRequestId}.`,
-      );
-      return request;
-    }
-
-    const emailResult = await sendEmail({
-      to: employee.officialEmail,
-      subject,
-      template,
-      data: {
-        employeeName: getFullName(employee),
-        employeeCode: employee.employeeCode,
-        leaveType: request.leaveType?.name || "Leave",
-        fromDate: formatLeaveDate(request.fromDate),
-        toDate: formatLeaveDate(request.toDate),
-        totalDays: request.totalDays,
-        approvedBy: getFullName(request.approvedBy),
-        approvedAt: formatLeaveDate(request.approvedAt),
-        approvalRemarks: request.approvalRemarks || "",
-      },
-    });
-
-    if (!emailResult.success) {
-      console.error(
-        "Leave decision email could not be sent:",
-        emailResult.message,
-      );
-    }
-
-    return request;
-  } catch (error) {
-    console.error("Leave decision email error:", error);
-    return null;
-  }
-};
-
 export const getPendingLeaveRequestsService = async (userId) => {
   const manager = await Employee.findOne({
     user: userId,
@@ -226,13 +142,7 @@ export const approveLeaveRequestService = async (
     await session.endSession();
   }
 
-  const updatedRequest = await sendLeaveDecisionEmail(
-    leaveRequestId,
-    "leave/leaveApproved",
-    "Your Leave Request Has Been Approved",
-  );
-
-  return updatedRequest || request;
+  return request;
 };
 
 export const rejectLeaveRequestService = async (
@@ -289,11 +199,5 @@ export const rejectLeaveRequestService = async (
 
   await request.save();
 
-  const updatedRequest = await sendLeaveDecisionEmail(
-    leaveRequestId,
-    "leave/leaveRejected",
-    "Update on Your Leave Request",
-  );
-
-  return updatedRequest || request;
+  return request;
 };
